@@ -30,6 +30,8 @@ md"## A demonstration of Risk Measures
 This notebook projects an insurance liabilty for 10 years across a number of scenarios. The resulting best estimate liability, distribution of outcomes, and a variety of [risk measures](https://docs.juliaactuary.org/ActuaryUtilities/stable/risk_measures/) are highlighted.
 
 Modify the product's guaranteed rate, the assumed mean interest rate, and the interest rate volatility and observe the impact on the results.
+
+The product is a single premium of 100 in an account that grows at the guaranteed rate for 10 years. Each year some policyholders lapse and take their account value: 2% in any year, and more when the market's interest rate is over the guaranteed rate. Those who remain take their account value at the end of year 10. A scenario's interest rates are a random walk from the mean rate, and its liability value is the present value of its cash flows at its own rates.
 "
 
 # ╔═╡ 6c921885-58d6-4ad3-8a86-c40805af0557
@@ -39,27 +41,33 @@ Modify the product's guaranteed rate, the assumed mean interest rate, and the in
 @bind mean_rate PlutoUI.Slider(0.01:0.01:0.06;show_value=true,default = 0.04)
 
 # ╔═╡ 7f6381cf-8e47-40d7-9f55-641c664708ca
-@bind volatility PlutoUI.Slider(0.01:0.01:0.06;show_value=true,default = 0.03)
+@bind volatility PlutoUI.Slider(0.0025:0.0025:0.01;show_value=true,default = 0.005)
+
+# ╔═╡ 5d0c3a1e-7b42-4f6a-9c1d-2e8a4b6f0c35
+# the share of the policies in force that lapse in a year: 2% in any year, and twice the excess
+# of the market's interest rate over the guaranteed rate
+lapse_rate(rate) = min(1.0, 0.02 + 2 * max(0.0, rate - gtd_rate))
 
 # ╔═╡ 92b8a107-159d-4752-8e81-3f6d0ffafa82
 function product_cf(rate_paths)
 	out = similar(rate_paths)
 	for (i,path) in enumerate(eachcol(rate_paths)) 
-		av = 100
+		av = 100.
 		inforce = 1.
 		for (j,rate) in enumerate(path)
 			av *= exp(gtd_rate) # gtd rate
-			lapse = max(0.,rate - .02) * inforce
-			out[j,i] = lapse * av
+			lapse = lapse_rate(rate) * inforce
+			out[j,i] = lapse * av # those who lapse take their account value
 			inforce -= lapse
 		end
-	out[end,i] = inforce * av
+		out[end,i] += inforce * av # maturity: the rest take theirs
 	end
 	out
 end
 
 # ╔═╡ ec21cd25-0fe7-444c-8b48-9eac602b63c0
-rate_paths =  randn(10,100) .* volatility .+ mean_rate
+# a random walk from the mean rate: each year's rate is the last one's and a normal step
+rate_paths = mean_rate .+ cumsum(randn(10,100) .* volatility; dims=1)
 
 # ╔═╡ 51358a4c-28ef-49d5-bafb-3b66bde39866
 
@@ -2500,6 +2508,7 @@ version = "3.6.0+0"
 # ╟─79c66735-f5f4-400b-9d13-0f8027e9c4a5
 # ╠═b14441cb-efca-45bb-9d84-ab620349722f
 # ╠═2e83950f-f3c4-497c-9bab-3269337e7046
+# ╠═5d0c3a1e-7b42-4f6a-9c1d-2e8a4b6f0c35
 # ╠═92b8a107-159d-4752-8e81-3f6d0ffafa82
 # ╠═ec21cd25-0fe7-444c-8b48-9eac602b63c0
 # ╠═51358a4c-28ef-49d5-bafb-3b66bde39866
